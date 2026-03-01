@@ -2,17 +2,22 @@
 import time
 from db.connection import get_connection
 from db.repositories.map_repo import MapRepository
-from models.packageMaker import make_random_packages, get_bounding_box, MIN_LAT, MAX_LAT, MIN_LON, MAX_LON
+from models.packageMaker import (
+    make_random_packages,
+    make_long_distance_packages,
+    get_bounding_box,
+    MIN_LAT, MAX_LAT, MIN_LON, MAX_LON,
+)
 from experiments import run_all_experiments, export_to_excel
 
-NUM_PACKAGES = 5
+NUM_PACKAGES = 7
 NUM_RUNS     = 10
 BASE_SEED    = 1        # seeds will be 1, 2, ..., NUM_RUNS
+MIN_KM       = 10.0     # minimum pickup-dropoff distance for Exp 2
 
 
 def main():
     # 1. Load the graph ONCE using the full package-generation bounds
-    #    (all packages fall inside these, so one graph covers every run)
     padding = 0.01
     print("Loading graph from database (full bounds) ...")
     t0 = time.perf_counter()
@@ -43,11 +48,22 @@ def main():
         print(f"  RUN {run_id}/{NUM_RUNS}   (seed={seed})")
         print(f"{'='*60}")
 
-        packages = make_random_packages(NUM_PACKAGES, seed=seed)
-        for p in packages:
-            print(f"  {p}")
+        std_packages  = make_random_packages(NUM_PACKAGES, seed=seed)
+        long_packages = make_long_distance_packages(
+            NUM_PACKAGES, min_km=MIN_KM, seed=seed
+        )
 
-        rows = run_all_experiments(graph, packages, run_id=run_id, seed=seed)
+        print(f"  Standard packages ({len(std_packages)}):")
+        for p in std_packages:
+            print(f"    {p}")
+        print(f"  Long-distance packages ({len(long_packages)}):")
+        for p in long_packages:
+            print(f"    {p}")
+
+        rows = run_all_experiments(
+            graph, std_packages, long_packages,
+            run_id=run_id, seed=seed,
+        )
         all_rows.extend(rows)
 
     # 3. Export everything to Excel

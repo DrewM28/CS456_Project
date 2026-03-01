@@ -1,3 +1,4 @@
+import math
 import random
 from models.package import Package
 
@@ -6,6 +7,18 @@ MIN_LAT = 38.48234770
 MAX_LAT = 38.85645240
 MIN_LON = -90.57799270
 MAX_LON = -89.86317400
+
+
+def _haversine(lat1, lon1, lat2, lon2):
+    """Great-circle distance in km between two lat/lon points."""
+    R = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = (math.sin(dlat / 2) ** 2
+         + math.cos(math.radians(lat1))
+         * math.cos(math.radians(lat2))
+         * math.sin(dlon / 2) ** 2)
+    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 def make_random_packages(count, seed=None):
@@ -28,6 +41,35 @@ def make_random_packages(count, seed=None):
             dropoff_lon=dropoff_lon,
             weight=weight,
             package_id=i + 1,
+        ))
+
+    return packages
+
+
+def make_long_distance_packages(count, min_km=10.0, seed=None):
+    """Generate packages where pickup→dropoff straight-line distance ≥ min_km."""
+    if seed is not None:
+        random.seed(seed)
+
+    packages = []
+    attempts = 0
+    while len(packages) < count and attempts < count * 200:
+        attempts += 1
+        pickup_lat  = random.uniform(MIN_LAT, MAX_LAT)
+        pickup_lon  = random.uniform(MIN_LON, MAX_LON)
+        dropoff_lat = random.uniform(MIN_LAT, MAX_LAT)
+        dropoff_lon = random.uniform(MIN_LON, MAX_LON)
+        dist = _haversine(pickup_lat, pickup_lon, dropoff_lat, dropoff_lon)
+        if dist < min_km:
+            continue
+        weight = random.randint(1, 5)
+        packages.append(Package(
+            pickup_lat=pickup_lat,
+            pickup_lon=pickup_lon,
+            dropoff_lat=dropoff_lat,
+            dropoff_lon=dropoff_lon,
+            weight=weight,
+            package_id=len(packages) + 1,
         ))
 
     return packages

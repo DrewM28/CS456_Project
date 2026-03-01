@@ -2,11 +2,14 @@ import math
 from functools import lru_cache
 
 
+MAX_DP_STOPS = 16  # Held-Karp is O(2^n * n^2); keep n ≤ 16 to stay feasible
+
+
 class DPRouter:
     """
     Exact (Held-Karp style) DP routing using
     A* for pairwise shortest-path distances.
-    WARNING: exponential in len(stops) — keep stops ≤ ~18.
+    WARNING: exponential in len(stops) — keep stops ≤ MAX_DP_STOPS.
     """
     def __init__(self, graph):
         self.graph = graph
@@ -15,12 +18,17 @@ class DPRouter:
         nodes = [start_node] + list(set(stops))
         n = len(nodes)
 
-        # pre-compute small n×n cost table using A*
+        if n > MAX_DP_STOPS:
+            print(f"  [DP] {n} nodes exceeds limit {MAX_DP_STOPS} — skipping "
+                  f"(would need 2^{n} = {2**n:,} states)")
+            return [start_node], 0.0
+
+        # pre-compute small n×n cost table using A* (quiet mode)
         cost = [[0.0] * n for _ in range(n)]
         for a in range(n):
             for b in range(n):
                 if a != b:
-                    cost[a][b] = self.graph.astar_distance(nodes[a], nodes[b], False)
+                    cost[a][b] = self.graph.astar_distance(nodes[a], nodes[b], True)
 
         @lru_cache(maxsize=None)
         def dp(mask, pos):
