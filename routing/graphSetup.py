@@ -6,7 +6,7 @@ and db.repositories.map_repo.  Import from there.
 This file is kept so existing imports don't break.
 """
 
-from routing.graph import Intersection, Road, Graph, FloydWarshall   # re-export
+from routing.graph import Intersection, Road, Graph   # re-export
 from db.repositories.map_repo import MapRepository
 from db.connection import get_connection
 
@@ -17,7 +17,6 @@ def loadGraphFromBoxes(boxes):
     repo = MapRepository(conn)
     graph = repo.load_graph_multibox(boxes)
     conn.close()
-    graph.buildAdjMatrix()
     return graph
 
 
@@ -37,6 +36,8 @@ if __name__ == "__main__":
     for idx, comp in enumerate(components[:5], 1):
         print(f"  Component {idx}: size={len(comp)}")
 
-    fw = FloydWarshall()
-    fw.run(graph, quiet=False)
-    print("Floyd-Warshall complete — matrix size:", len(fw.dist))
+    # Quick A* test between two arbitrary nodes
+    node_ids = list(graph.nodes.keys())
+    if len(node_ids) >= 2:
+        dist, path = graph.astar(node_ids[0], node_ids[1])
+        print(f"A* test: {node_ids[0]} -> {node_ids[1]}  dist={dist:.4f}  hops={len(path)}")

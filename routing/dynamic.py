@@ -5,22 +5,22 @@ from functools import lru_cache
 class DPRouter:
     """
     Exact (Held-Karp style) DP routing using
-    the pre-computed Floyd-Warshall distance matrix.
+    A* for pairwise shortest-path distances.
     WARNING: exponential in len(stops) — keep stops ≤ ~18.
     """
-    def __init__(self, graph, floyd):
+    def __init__(self, graph):
         self.graph = graph
-        self.floyd = floyd
 
     def compute_route(self, start_node: int, stops: list[int]):
         nodes = [start_node] + list(set(stops))
         n = len(nodes)
 
-        # pre-fetch a small n×n cost table so lru_cache doesn't call dict lookups
+        # pre-compute small n×n cost table using A*
         cost = [[0.0] * n for _ in range(n)]
         for a in range(n):
             for b in range(n):
-                cost[a][b] = self.floyd.distance(self.graph, nodes[a], nodes[b])
+                if a != b:
+                    cost[a][b] = self.graph.astar_distance(nodes[a], nodes[b])
 
         @lru_cache(maxsize=None)
         def dp(mask, pos):

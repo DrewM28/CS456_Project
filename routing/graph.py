@@ -1,4 +1,17 @@
 import math
+import heapq
+
+
+def _haversine(lat1, lon1, lat2, lon2):
+    """Great-circle distance in km between two lat/lon points."""
+    R = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = (math.sin(dlat / 2) ** 2
+         + math.cos(math.radians(lat1))
+         * math.cos(math.radians(lat2))
+         * math.sin(dlon / 2) ** 2)
+    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 class Intersection:
@@ -27,57 +40,125 @@ class Road:
 
 class Graph:
     """
-    Road network stored as an adjacency matrix so Floyd-Warshall can run on it.
+    Road network stored as an adjacency list for efficient A* search.
     """
     def __init__(self):
         self.nodes = {}        # id -> Intersection
-        self.edges = []        # list of Road
-        self.idToIndex = {}    # dbId  -> matrix index
-        self.indexToId = []    # matrix index -> dbId
-        self.adjMatrix = None
+        self.edges = []        # list of Road (kept for bookkeeping)
+        self.adj = {}          # id -> list of (neighbor_id, weight)
 
     # ------------------------------------------------------------------ build
     def addNode(self, node: Intersection):
         self.nodes[node.id] = node
+        if node.id not in self.adj:
+            self.adj[node.id] = []
 
     def addEdge(self, edge: Road):
         self.edges.append(edge)
+        if edge.fromId not in self.adj:
+            self.adj[edge.fromId] = []
+        if edge.toId not in self.adj:
+            self.adj[edge.toId] = []
 
-    def buildAdjMatrix(self):
+        self.adj[edge.fromId].append((edge.toId, edge.weight))
+        if not edge.oneWay:
+            self.adj[edge.toId].append((edge.fromId, edge.weight))
+
+    # ------------------------------------------------- print graph summary
+    def printGraph(self, max_nodes=20, max_edges_per_node=5):
+        """Print a readable summary of the graph to console."""
         n = len(self.nodes)
-        self.idToIndex = {nid: i for i, nid in enumerate(self.nodes)}
-        self.indexToId = list(self.nodes.keys())
+        e = len(self.edges)
+        print(f"\n{'='*60}")
+        print(f"  Graph: {n} nodes, {e} edges")
+        print(f"{'='*60}")
 
-        self.adjMatrix = [[math.inf] * n for _ in range(n)]
-        for i in range(n):
-            self.adjMatrix[i][i] = 0.0
+        shown = 0
+        for nid, node in self.nodes.items():
+            if shown >= max_nodes:
+                print(f"  ... and {n - shown} more nodes")
+                break
+            neighbors = self.adj.get(nid, [])
+            name = node.name or "unnamed"
+            print(f"  [{nid}] {name}  ({node.lat:.6f}, {node.lon:.6f})  -> {len(neighbors)} neighbors")
+            for nb_id, weight in neighbors[:max_edges_per_node]:
+                nb_node = self.nodes.get(nb_id)
+                nb_name = nb_node.name if nb_node and nb_node.name else nb_id
+                print(f"        -> {nb_name} ({nb_id})  weight={weight:.4f}")
+            if len(neighbors) > max_edges_per_node:
+                print(f"        ... and {len(neighbors) - max_edges_per_node} more edges")
+            shown += 1
 
-        for edge in self.edges:
-            if edge.fromId not in self.idToIndex or edge.toId not in self.idToIndex:
-                continue
-            i = self.idToIndex[edge.fromId]
-            j = self.idToIndex[edge.toId]
-            self.adjMatrix[i][j] = min(self.adjMatrix[i][j], edge.weight)
-            if not edge.oneWay:
-                self.adjMatrix[j][i] = min(self.adjMatrix[j][i], edge.weight)
+        print(f"{'='*60}\n")
+
+    # ------------------------------------------------- export graph to file
+    def exportGraph(self, filepath="graph_output.txt"):
+        """Write the full graph (all nodes, edges, heuristic values) to a text file."""
+        n = len(self.nodes)
+        e = len(self.edges)
+        node_list = list(self.nodes.keys())
+
+        with open(filepath, "w") as f:
+            f.write(f"{'='*80}\n")
+            f.write(f"  GRAPH EXPORT  —  {n} nodes, {e} edges\n")
+            f.write(f"{'='*80}\n\n")
+
+            # --- Nodes ---
+            f.write(f"NODES ({n}):\n")
+            f.write(f"{'-'*80}\n")
+            for nid, node in self.nodes.items():
+                name = node.name or "unnamed"
+                neighbors = self.adj.get(nid, [])
+                f.write(f"  [{nid}] {name}  lat={node.lat:.8f}  lon={node.lon:.8f}  "
+                        f"neighbors={len(neighbors)}\n")
+            f.write(f"\n")
+
+            # --- Adjacency list with heuristic ---
+            f.write(f"ADJACENCY LIST WITH HEURISTIC:\n")
+            f.write(f"{'-'*80}\n")
+            for nid, node in self.nodes.items():
+                name = node.name or "unnamed"
+                neighbors = self.adj.get(nid, [])
+                f.write(f"\n  [{nid}] {name}  ({node.lat:.6f}, {node.lon:.6f})\n")
+                if not neighbors:
+                    f.write(f"      (no outgoing edges)\n")
+                for nb_id, weight in neighbors:
+                    nb_node = self.nodes.get(nb_id)
+                    nb_name = nb_node.name if nb_node and nb_node.name else str(nb_id)
+                    h = _haversine(node.lat, node.lon, nb_node.lat, nb_node.lon) if nb_node else 0.0
+                    f.write(f"      -> [{nb_id}] {nb_name}  "
+                            f"edge_weight={weight:.6f}  "
+                            f"heuristic={h:.6f} km\n")
+
+            # --- Edge list ---
+            f.write(f"\n{'='*80}\n")
+            f.write(f"EDGE LIST ({e} edges):\n")
+            f.write(f"{'-'*80}\n")
+            f.write(f"  {'FROM':>8}  {'TO':>8}  {'WEIGHT':>10}  {'ONE-WAY':>7}  {'HEURISTIC':>10}\n")
+            for edge in self.edges:
+                n1 = self.nodes.get(edge.fromId)
+                n2 = self.nodes.get(edge.toId)
+                h = _haversine(n1.lat, n1.lon, n2.lat, n2.lon) if (n1 and n2) else 0.0
+                f.write(f"  {edge.fromId:>8}  {edge.toId:>8}  {edge.weight:>10.6f}  "
+                        f"{'yes' if edge.oneWay else 'no':>7}  {h:>10.6f}\n")
+
+        print(f"Graph exported to {filepath}  ({n} nodes, {e} edges)")
 
     # ------------------------------------------------- connected components
     def connectedComponents(self):
-        n = len(self.indexToId)
-        visited = [False] * n
+        visited = set()
         components = []
-
-        for start in range(n):
-            if visited[start]:
+        for nid in self.nodes:
+            if nid in visited:
                 continue
-            stack, comp = [start], []
-            visited[start] = True
+            stack, comp = [nid], []
+            visited.add(nid)
             while stack:
-                idx = stack.pop()
-                comp.append(self.indexToId[idx])
-                for nb in range(n):
-                    if idx != nb and self.adjMatrix[idx][nb] != math.inf and not visited[nb]:
-                        visited[nb] = True
+                cur = stack.pop()
+                comp.append(cur)
+                for nb, _ in self.adj.get(cur, []):
+                    if nb not in visited and nb in self.nodes:
+                        visited.add(nb)
                         stack.append(nb)
             components.append(comp)
         return components
@@ -103,70 +184,86 @@ class Graph:
         largest = max(components, key=len)
         keep = set(largest)
 
-        # remove nodes not in the largest component
         self.nodes = {nid: n for nid, n in self.nodes.items() if nid in keep}
         self.edges = [e for e in self.edges
                       if e.fromId in keep and e.toId in keep]
+        # Rebuild adjacency list
+        self.adj = {nid: [] for nid in self.nodes}
+        for e in self.edges:
+            self.adj[e.fromId].append((e.toId, e.weight))
+            if not e.oneWay:
+                self.adj[e.toId].append((e.fromId, e.weight))
 
-        # rebuild matrix
-        self.buildAdjMatrix()
+    # ========================================================== A* search
+    def _heuristic(self, nodeA: int, nodeB: int) -> float:
+        """Haversine distance heuristic (admissible — never overestimates)."""
+        a = self.nodes[nodeA]
+        b = self.nodes[nodeB]
+        return _haversine(a.lat, a.lon, b.lat, b.lon)
 
+    def astar(self, start: int, goal: int, quiet: bool = True):
+        """
+        A* shortest path from start to goal.
+        Returns (distance, path_as_list_of_node_ids).
+        Returns (math.inf, []) if no path exists.
+        """
+        if not quiet:
+            start_name = self.nodes[start].name or start
+            goal_name = self.nodes[goal].name or goal
+            print(f"  A* search: {start_name} ({start}) -> {goal_name} ({goal})")
+            print(f"    Heuristic (straight-line): {self._heuristic(start, goal):.4f} km")
 
-class FloydWarshall:
-    """All-pairs shortest paths via Floyd-Warshall."""
-    def __init__(self):
-        self.dist = None
-        self.next = None
+        if start == goal:
+            if not quiet:
+                print(f"    Start == Goal, distance = 0.0")
+            return 0.0, [start]
 
-    def run(self, graph: Graph, quiet: bool = True):
-        self.dist = [row[:] for row in graph.adjMatrix]
-        n = len(self.dist)
-        self.next = [[None] * n for _ in range(n)]
+        # open set: (f_score, g_score, node_id)
+        open_set = [(self._heuristic(start, goal), 0.0, start)]
+        g_score = {start: 0.0}
+        came_from = {}
+        nodes_explored = 0
 
-        for i in range(n):
-            for j in range(n):
-                if self.dist[i][j] != math.inf and i != j:
-                    self.next[i][j] = j
+        while open_set:
+            f, g, current = heapq.heappop(open_set)
+
+            if current == goal:
+                # reconstruct path
+                path = [current]
+                while current in came_from:
+                    current = came_from[current]
+                    path.append(current)
+                path.reverse()
+                if not quiet:
+                    print(f"    Found path! distance={g:.4f} km  hops={len(path)}  nodes explored={nodes_explored}")
+                return g, path
+
+            # Skip stale entries
+            if g > g_score.get(current, math.inf):
+                continue
+
+            nodes_explored += 1
+            if not quiet and nodes_explored % 5000 == 0:
+                print(f"    ... explored {nodes_explored} nodes, current best f={f:.4f}")
+
+            for neighbor, weight in self.adj.get(current, []):
+                tentative = g + weight
+                if tentative < g_score.get(neighbor, math.inf):
+                    g_score[neighbor] = tentative
+                    came_from[neighbor] = current
+                    f_new = tentative + self._heuristic(neighbor, goal)
+                    heapq.heappush(open_set, (f_new, tentative, neighbor))
 
         if not quiet:
-            print(f"Running Floyd-Warshall on {n} nodes …")
+            print(f"    No path found after exploring {nodes_explored} nodes")
+        return math.inf, []
 
-        for k in range(n):
-            if not quiet and k % 50 == 0:
-                print(f"  intermediate node {k}/{n}")
-            for i in range(n):
-                dik = self.dist[i][k]
-                if dik == math.inf:
-                    continue                       # skip early
-                for j in range(n):
-                    new = dik + self.dist[k][j]
-                    if new < self.dist[i][j]:
-                        self.dist[i][j] = new
-                        self.next[i][j] = self.next[i][k]
+    def astar_distance(self, start: int, goal: int, quiet: bool = True) -> float:
+        """Return just the shortest-path distance (convenience wrapper)."""
+        dist, _ = self.astar(start, goal, quiet=quiet)
+        return dist
 
-        if not quiet:
-            print("Floyd-Warshall complete.")
-
-    # ---- helpers ----------------------------------------------------------
-    def distance(self, graph: Graph, nodeA: int, nodeB: int) -> float:
-        """Shortest-path distance between two node ids."""
-        i = graph.idToIndex[nodeA]
-        j = graph.idToIndex[nodeB]
-        return self.dist[i][j]
-
-    def getPath(self, uIdx: int, vIdx: int):
-        """Return list of matrix indices from uIdx to vIdx."""
-        if self.next[uIdx][vIdx] is None:
-            return []
-        path = [uIdx]
-        while uIdx != vIdx:
-            uIdx = self.next[uIdx][vIdx]
-            path.append(uIdx)
+    def astar_path(self, start: int, goal: int, quiet: bool = True):
+        """Return just the shortest-path node list (convenience wrapper)."""
+        _, path = self.astar(start, goal, quiet=quiet)
         return path
-
-    def getPathByIds(self, graph: Graph, nodeA: int, nodeB: int):
-        """Return list of node *ids* for the shortest path A→B."""
-        i = graph.idToIndex[nodeA]
-        j = graph.idToIndex[nodeB]
-        idx_path = self.getPath(i, j)
-        return [graph.indexToId[x] for x in idx_path]

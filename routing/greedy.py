@@ -4,11 +4,10 @@ import math
 class GreedyRouter:
     """
     Greedy nearest-neighbor routing.
-    Uses the pre-computed Floyd-Warshall distance matrix.
+    Uses A* for on-demand shortest-path queries.
     """
-    def __init__(self, graph, floyd):
+    def __init__(self, graph):
         self.graph = graph
-        self.floyd = floyd
 
     def compute_route(self, start_node: int, stops: list[int]):
         """
@@ -24,7 +23,7 @@ class GreedyRouter:
             best = None
             best_d = math.inf
             for s in remaining:
-                d = self.floyd.distance(self.graph, current, s)
+                d = self.graph.astar_distance(current, s)
                 if d < best_d:
                     best_d = d
                     best = s
