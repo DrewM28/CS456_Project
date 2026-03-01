@@ -23,7 +23,7 @@ class GreedyRouter:
             best = None
             best_d = math.inf
             for s in remaining:
-                d = self.graph.astar_distance(current, s)
+                d = self.graph.astar_distance(current, s, False)
                 if d < best_d:
                     best_d = d
                     best = s

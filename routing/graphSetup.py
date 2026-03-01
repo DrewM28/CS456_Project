@@ -39,5 +39,5 @@ if __name__ == "__main__":
     # Quick A* test between two arbitrary nodes
     node_ids = list(graph.nodes.keys())
     if len(node_ids) >= 2:
-        dist, path = graph.astar(node_ids[0], node_ids[1])
+        dist, path = graph.astar(node_ids[0], node_ids[1], False)
         print(f"A* test: {node_ids[0]} -> {node_ids[1]}  dist={dist:.4f}  hops={len(path)}")

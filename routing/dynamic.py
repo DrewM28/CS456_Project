@@ -20,7 +20,7 @@ class DPRouter:
         for a in range(n):
             for b in range(n):
                 if a != b:
-                    cost[a][b] = self.graph.astar_distance(nodes[a], nodes[b])
+                    cost[a][b] = self.graph.astar_distance(nodes[a], nodes[b], False)
 
         @lru_cache(maxsize=None)
         def dp(mask, pos):
