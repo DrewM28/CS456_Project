@@ -267,3 +267,69 @@ class Graph:
         """Return just the shortest-path node list (convenience wrapper)."""
         _, path = self.astar(start, goal, quiet=quiet)
         return path
+
+    # ============================================= Greedy Best-First Search
+    def greedy_bestfirst(self, start: int, goal: int, quiet: bool = True):
+        """
+        Greedy best-first search: always expand the node with the
+        smallest heuristic h(n) to the goal.  Fast but does NOT
+        guarantee the shortest path (unlike A*).
+        Returns (distance_along_path, path_as_list_of_node_ids).
+        """
+        if not quiet:
+            start_name = self.nodes[start].name or start
+            goal_name = self.nodes[goal].name or goal
+            print(f"  Greedy BFS: {start_name} ({start}) -> {goal_name} ({goal})")
+            print(f"    Heuristic (straight-line): {self._heuristic(start, goal):.4f} km")
+
+        if start == goal:
+            if not quiet:
+                print(f"    Start == Goal, distance = 0.0")
+            return 0.0, [start]
+
+        # priority is heuristic only (h), but we still track actual g cost
+        open_set = [(self._heuristic(start, goal), 0.0, start)]
+        visited = set()
+        came_from = {}
+        g_at = {start: 0.0}
+        nodes_explored = 0
+
+        while open_set:
+            _h, g, current = heapq.heappop(open_set)
+
+            if current == goal:
+                path = [current]
+                while current in came_from:
+                    current = came_from[current]
+                    path.append(current)
+                path.reverse()
+                if not quiet:
+                    print(f"    Found path! distance={g:.4f} km  hops={len(path)}  nodes explored={nodes_explored}")
+                return g, path
+
+            if current in visited:
+                continue
+            visited.add(current)
+
+            nodes_explored += 1
+            if not quiet and nodes_explored % 5000 == 0:
+                print(f"    ... explored {nodes_explored} nodes")
+
+            for neighbor, weight in self.adj.get(current, []):
+                if neighbor in visited:
+                    continue
+                new_g = g + weight
+                if new_g < g_at.get(neighbor, math.inf):
+                    g_at[neighbor] = new_g
+                    came_from[neighbor] = current
+                    h = self._heuristic(neighbor, goal)
+                    heapq.heappush(open_set, (h, new_g, neighbor))
+
+        if not quiet:
+            print(f"    No path found after exploring {nodes_explored} nodes")
+        return math.inf, []
+
+    def greedy_bestfirst_distance(self, start: int, goal: int, quiet: bool = True) -> float:
+        """Return just the path distance from greedy best-first search."""
+        dist, _ = self.greedy_bestfirst(start, goal, quiet=quiet)
+        return dist

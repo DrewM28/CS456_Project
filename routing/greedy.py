@@ -4,7 +4,8 @@ import math
 class GreedyRouter:
     """
     Greedy nearest-neighbor routing.
-    Uses A* for on-demand shortest-path queries.
+    Uses Greedy Best-First Search for on-demand shortest-path queries
+    (expands by heuristic h(n) only — fast but not necessarily optimal).
     """
     def __init__(self, graph):
         self.graph = graph
@@ -23,7 +24,7 @@ class GreedyRouter:
             best = None
             best_d = math.inf
             for s in remaining:
-                d = self.graph.astar_distance(current, s, False)
+                d = self.graph.greedy_bestfirst_distance(current, s, False)
                 if d < best_d:
                     best_d = d
                     best = s

@@ -1,4 +1,5 @@
 ﻿import time
+import os
 from collections import defaultdict
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
@@ -19,72 +20,114 @@ def _snap_packages(graph, packages):
 
 # -- Individual experiment functions (return result dicts) ----------------
 
+def _route_names(graph, route):
+    """Convert a list of node IDs to 'StreetA -> StreetB -> ...' names."""
+    names = []
+    for nid in route:
+        node = graph.nodes.get(nid)
+        names.append(node.name if node and node.name else str(nid))
+    return names
+
+
 def experiment_truck(graph, packages):
-    """Experiment 1: Truck with greedy routing + A*."""
+    """Experiment 1: Truck — Greedy vs Dynamic on all packages."""
     _snap_packages(graph, packages)
 
     start_node = list(graph.nodes.keys())[0]
     truck = Vehicle(start_node=start_node, capacity=float("inf"),
                     vehicle_type="truck")
 
-    router = GreedyRouter(graph)
-    service = DeliveryService(router)
+    results = []
 
+    # --- Greedy Best-First ---
+    router_g = GreedyRouter(graph)
+    service_g = DeliveryService(router_g)
     t0 = time.perf_counter()
-    route, dist = service.plan_route(truck, packages)
-    elapsed = time.perf_counter() - t0
-
-    print(f"  [Truck Greedy] stops={len(route)}  dist={dist:.4f} km  time={elapsed:.4f}s")
-    return {
-        "experiment": "Truck (Greedy + A*)",
+    route_g, dist_g = service_g.plan_route(truck, packages)
+    elapsed_g = time.perf_counter() - t0
+    print(f"  [Truck Greedy]  stops={len(route_g)}  dist={dist_g:.4f} km  time={elapsed_g:.4f}s")
+    results.append({
+        "experiment": "Truck — Greedy Best-First",
         "vehicle": "Truck",
-        "algorithm": "Greedy",
-        "stops": len(route),
-        "distance_km": round(dist, 4),
-        "time_s": round(elapsed, 4),
-        "route": route,
-    }
+        "algorithm": "Greedy Best-First",
+        "stops": len(route_g),
+        "distance_km": round(dist_g, 4),
+        "time_s": round(elapsed_g, 4),
+        "route": _route_names(graph, route_g),
+    })
+
+    # --- Dynamic (DP + A*) ---
+    router_d = DPRouter(graph)
+    service_d = DeliveryService(router_d)
+    t0 = time.perf_counter()
+    route_d, dist_d = service_d.plan_route(truck, packages)
+    elapsed_d = time.perf_counter() - t0
+    print(f"  [Truck Dynamic] stops={len(route_d)}  dist={dist_d:.4f} km  time={elapsed_d:.4f}s")
+    results.append({
+        "experiment": "Truck — Dynamic (DP + A*)",
+        "vehicle": "Truck",
+        "algorithm": "Dynamic (DP + A*)",
+        "stops": len(route_d),
+        "distance_km": round(dist_d, 4),
+        "time_s": round(elapsed_d, 4),
+        "route": _route_names(graph, route_d),
+    })
+
+    return results
 
 
 def experiment_single_bike(graph, packages):
-    """Experiment 2: Single bike with DP (Held-Karp) + A*."""
+    """Experiment 2: Single Bike (capacity 3) — Greedy vs Dynamic."""
     _snap_packages(graph, packages)
 
     start_node = list(graph.nodes.keys())[0]
     bike = Vehicle(start_node=start_node, capacity=3,
                    vehicle_type="bike")
 
-    router = DPRouter(graph)
-    service = DeliveryService(router)
+    results = []
 
+    # --- Greedy Best-First ---
+    router_g = GreedyRouter(graph)
+    service_g = DeliveryService(router_g)
     t0 = time.perf_counter()
-    route, dist = service.plan_route(bike, packages)
-    elapsed = time.perf_counter() - t0
-
-    print(f"  [Bike DP]      stops={len(route)}  dist={dist:.4f} km  time={elapsed:.4f}s")
-    return {
-        "experiment": "Single Bike (DP + A*)",
+    route_g, dist_g = service_g.plan_route(bike, packages)
+    elapsed_g = time.perf_counter() - t0
+    print(f"  [Bike Greedy]   stops={len(route_g)}  dist={dist_g:.4f} km  time={elapsed_g:.4f}s")
+    results.append({
+        "experiment": "Bike — Greedy Best-First",
         "vehicle": "Bike",
-        "algorithm": "DP (Held-Karp)",
-        "stops": len(route),
-        "distance_km": round(dist, 4),
-        "time_s": round(elapsed, 4),
-        "route": route,
-    }
+        "algorithm": "Greedy Best-First",
+        "stops": len(route_g),
+        "distance_km": round(dist_g, 4),
+        "time_s": round(elapsed_g, 4),
+        "route": _route_names(graph, route_g),
+    })
+
+    # --- Dynamic (DP + A*) ---
+    router_d = DPRouter(graph)
+    service_d = DeliveryService(router_d)
+    t0 = time.perf_counter()
+    route_d, dist_d = service_d.plan_route(bike, packages)
+    elapsed_d = time.perf_counter() - t0
+    print(f"  [Bike Dynamic]  stops={len(route_d)}  dist={dist_d:.4f} km  time={elapsed_d:.4f}s")
+    results.append({
+        "experiment": "Bike — Dynamic (DP + A*)",
+        "vehicle": "Bike",
+        "algorithm": "Dynamic (DP + A*)",
+        "stops": len(route_d),
+        "distance_km": round(dist_d, 4),
+        "time_s": round(elapsed_d, 4),
+        "route": _route_names(graph, route_d),
+    })
+
+    return results
 
 
 def experiment_multiple_bikes(graph, packages, num_bikes=3):
-    """Experiment 3: Multiple bikes with greedy routing + A*."""
+    """Experiment 3: Multiple bikes — Greedy vs Dynamic per bike."""
     _snap_packages(graph, packages)
 
     start_node = list(graph.nodes.keys())[0]
-    bikes = [
-        Vehicle(start_node=start_node, capacity=2, vehicle_type="bike")
-        for _ in range(num_bikes)
-    ]
-
-    router = GreedyRouter(graph)
-    service = DeliveryService(router)
 
     # Round-robin assignment
     assignments = [[] for _ in range(num_bikes)]
@@ -92,19 +135,41 @@ def experiment_multiple_bikes(graph, packages, num_bikes=3):
         assignments[i % num_bikes].append(pkg)
 
     results = []
-    for i, bike in enumerate(bikes):
+    for i in range(num_bikes):
+        bike = Vehicle(start_node=start_node, capacity=2, vehicle_type="bike")
+
+        # --- Greedy ---
+        router_g = GreedyRouter(graph)
+        service_g = DeliveryService(router_g)
         t0 = time.perf_counter()
-        route, dist = service.plan_route(bike, assignments[i])
-        elapsed = time.perf_counter() - t0
-        print(f"  [Bike {i+1} Greedy] stops={len(route)}  dist={dist:.4f} km  time={elapsed:.4f}s")
+        route_g, dist_g = service_g.plan_route(bike, assignments[i])
+        elapsed_g = time.perf_counter() - t0
+        print(f"  [Bike {i+1} Greedy]  stops={len(route_g)}  dist={dist_g:.4f} km  time={elapsed_g:.4f}s")
         results.append({
-            "experiment": f"Multi-Bike {i+1}/{num_bikes} (Greedy + A*)",
+            "experiment": f"Multi-Bike {i+1}/{num_bikes} — Greedy Best-First",
             "vehicle": f"Bike {i+1}",
-            "algorithm": "Greedy",
-            "stops": len(route),
-            "distance_km": round(dist, 4),
-            "time_s": round(elapsed, 4),
-            "route": route,
+            "algorithm": "Greedy Best-First",
+            "stops": len(route_g),
+            "distance_km": round(dist_g, 4),
+            "time_s": round(elapsed_g, 4),
+            "route": _route_names(graph, route_g),
+        })
+
+        # --- Dynamic ---
+        router_d = DPRouter(graph)
+        service_d = DeliveryService(router_d)
+        t0 = time.perf_counter()
+        route_d, dist_d = service_d.plan_route(bike, assignments[i])
+        elapsed_d = time.perf_counter() - t0
+        print(f"  [Bike {i+1} Dynamic] stops={len(route_d)}  dist={dist_d:.4f} km  time={elapsed_d:.4f}s")
+        results.append({
+            "experiment": f"Multi-Bike {i+1}/{num_bikes} — Dynamic (DP + A*)",
+            "vehicle": f"Bike {i+1}",
+            "algorithm": "Dynamic (DP + A*)",
+            "stops": len(route_d),
+            "distance_km": round(dist_d, 4),
+            "time_s": round(elapsed_d, 4),
+            "route": _route_names(graph, route_d),
         })
 
     return results
@@ -116,20 +181,19 @@ def run_all_experiments(graph, packages, run_id, seed):
     """Run all three experiments once and return a list of result rows."""
     rows = []
 
-    res = experiment_truck(graph, packages)
-    res["run"] = run_id
-    res["seed"] = seed
-    res["num_packages"] = len(packages)
-    rows.append(res)
+    for res in experiment_truck(graph, packages):
+        res["run"] = run_id
+        res["seed"] = seed
+        res["num_packages"] = len(packages)
+        rows.append(res)
 
-    res = experiment_single_bike(graph, packages)
-    res["run"] = run_id
-    res["seed"] = seed
-    res["num_packages"] = len(packages)
-    rows.append(res)
+    for res in experiment_single_bike(graph, packages):
+        res["run"] = run_id
+        res["seed"] = seed
+        res["num_packages"] = len(packages)
+        rows.append(res)
 
-    multi = experiment_multiple_bikes(graph, packages)
-    for res in multi:
+    for res in experiment_multiple_bikes(graph, packages):
         res["run"] = run_id
         res["seed"] = seed
         res["num_packages"] = len(packages)
@@ -240,5 +304,14 @@ def export_to_excel(all_rows, filename="experiment_results.xlsx"):
     ws2.auto_filter.ref = ws2.dimensions
     ws2.freeze_panes = "A2"
 
-    wb.save(filename)
+    # Try saving; if the file is locked (open in Excel), use a fallback name
+    try:
+        wb.save(filename)
+    except PermissionError:
+        base, ext = os.path.splitext(filename)
+        alt = f"{base}_{int(time.time())}{ext}"
+        print(f"\n  [warn] {filename} is locked — saving as {alt}")
+        wb.save(alt)
+        filename = alt
+
     print(f"\nResults exported to {filename}")
