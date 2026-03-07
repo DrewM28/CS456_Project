@@ -1,23 +1,41 @@
+import math
+
+
 class GreedyRouter:
     """
-    Greedy routing using nearest-neighbor heuristic.
-    Shortest paths computed using Dijkstra.
+    Greedy nearest-neighbor routing.
+    Uses Greedy Best-First Search for on-demand shortest-path queries
+    (expands by heuristic h(n) only — fast but not necessarily optimal).
     """
-    def __init__(self, road_graph):
-        self.road_graph = road_graph
+    def __init__(self, graph):
+        self.graph = graph
 
     def compute_route(self, start_node: int, stops: list[int]):
+        """
+        Build a route visiting every stop via nearest-neighbor.
+        Returns (ordered_node_ids, total_distance).
+        """
         route = [start_node]
         current = start_node
-        remaining = set(stops)
+        remaining = list(set(stops))
+        total_dist = 0.0
 
         while remaining:
-            next_stop = min(
-                remaining,
-                key=lambda n: self.road_graph.dijkstra_distance(current, n)
-            )
-            route.append(next_stop)
-            remaining.remove(next_stop)
-            current = next_stop
+            best = None
+            best_d = math.inf
+            for s in remaining:
+                d = self.graph.greedy_bestfirst_distance(current, s, True)
+                if d < best_d:
+                    best_d = d
+                    best = s
 
-        return route
+            if best is None or best_d == math.inf:
+                print(f"  [warn] cannot reach any remaining stop from node {current}")
+                break
+
+            route.append(best)
+            total_dist += best_d
+            remaining.remove(best)
+            current = best
+
+        return route, total_dist
